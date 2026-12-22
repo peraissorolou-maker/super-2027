@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Super 2027</title>
+
+  <!-- Fonte do Google. Sem internet, o app usa a fonte do sistema. -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <!-- Para instalar no celular -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#0d1214">
+  <link rel="icon" href="icone-192.png">
+  <link rel="apple-touch-icon" href="icone-180.png">
+  <meta name="apple-mobile-web-app-title" content="Super 2027">
+
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- Fundo "aurora": três esferas desfocadas -->
+  <div class="aurora" aria-hidden="true">
+    <span class="esfera esfera-roxa"></span>
+    <span class="esfera esfera-rosa"></span>
+    <span class="esfera esfera-ciano"></span>
+  </div>
+
+  <!-- Menu (lateral no computador, embaixo no celular). O app.js preenche os botões. -->
+  <nav class="menu vidro" aria-label="Menu principal">
+    <div class="marca">
+      <span class="marca-icone">✦</span>
+      <span class="marca-nome" id="nomeDoApp">Super 2027</span>
+    </div>
+    <div class="menu-itens" id="menuItens"></div>
+  </nav>
+
+  <main class="conteudo">
+    <!-- A tela atual é desenhada aqui dentro -->
+    <div id="tela"></div>
+
+    <footer class="rodape">
+      <button class="botao-suave" data-acao="exportar">⬇ Exportar backup</button>
+      <button class="botao-suave" data-acao="importar">⬆ Importar backup</button>
+      <input type="file" id="arquivoDeBackup" accept=".json,application/json" hidden>
+      <br><br>
+      <button class="botao-texto" data-acao="carregar-exemplo">Carregar dados de exemplo</button>
+      <span>·</span>
+      <button class="botao-texto" data-acao="apagar-tudo">Apagar tudo</button>
+      <p>Seus dados ficam salvos somente neste navegador.</p>
+    </footer>
+  </main>
+
+  <!-- Janela para criar ou editar uma meta -->
+  <dialog class="janela vidro" id="janelaMeta">
+    <form id="formularioMeta">
+      <h2 id="tituloJanelaMeta">Nova meta</h2>
+      <input type="hidden" name="id">
+
+      <label>Título
+        <input name="titulo" required maxlength="100" placeholder="Ex.: Ler 24 livros">
+      </label>
+
+      <div class="linha-campos">
+        <label>Categoria
+          <select name="area" id="campoArea"></select>
+        </label>
+        <label>Trimestre alvo
+          <select name="trimestre">
+            <option value="1">T1 (jan–mar)</option>
+            <option value="2">T2 (abr–jun)</option>
+            <option value="3">T3 (jul–set)</option>
+            <option value="4">T4 (out–dez)</option>
+          </select>
+        </label>
+      </div>
+
+      <label>Por que isso importa para mim
+        <textarea name="porque" rows="2" placeholder="O que muda na sua vida quando você conseguir?"></textarea>
+      </label>
+
+      <label>Como medir
+        <select name="tipo" id="campoTipo">
+          <option value="marcos">Por marcos (lista de passos)</option>
+          <option value="numero">Por número</option>
+        </select>
+      </label>
+
+      <div id="camposMarcos">
+        <label>Marcos (um por linha)
+          <textarea name="marcos" rows="4" placeholder="Fazer a inscrição&#10;Concluir o módulo 1&#10;Entregar o projeto final"></textarea>
+        </label>
+      </div>
+
+      <div id="camposNumero" class="linha-campos tres" hidden>
+        <label>Valor atual
+          <input name="atual" type="number" min="0" step="any" value="0">
+        </label>
+        <label>Objetivo
+          <input name="alvo" type="number" min="0.01" step="any" placeholder="24">
+        </label>
+        <label>Unidade
+          <input name="unidade" maxlength="15" placeholder="livros, R$, km">
+        </label>
+      </div>
+
+      <label class="opcao">
+        <input type="checkbox" name="destaque"> ⭐ Mostrar na tela Hoje
+      </label>
+
+      <div class="janela-botoes">
+        <button type="button" class="botao-suave" data-acao="fechar-janela">Cancelar</button>
+        <button type="submit" class="botao">Salvar meta</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Janela para adicionar e excluir categorias -->
+  <dialog class="janela vidro" id="janelaCategorias">
+    <h2>Categorias</h2>
+    <div id="listaDeCategorias"></div>
+    <form id="formularioCategoria">
+      <div class="linha-campos tres">
+        <label>Emoji <input name="emoji" maxlength="8" placeholder="🎨"></label>
+        <label>Nome <input name="nome" maxlength="20" required placeholder="Ex.: Estudos"></label>
+        <label>Cor <input name="cor" type="color" value="#a9cbe8"></label>
+      </div>
+      <div class="janela-botoes">
+        <button type="button" class="botao-suave" data-acao="fechar-janela">Fechar</button>
+        <button type="submit" class="botao">Adicionar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Imagem ampliada do mural -->
+  <dialog class="janela-imagem" id="janelaImagem">
+    <button class="fechar-imagem" data-acao="fechar-janela" aria-label="Fechar">✕</button>
+    <img id="imagemAmpliada" alt="">
+    <p id="legendaAmpliada"></p>
+  </dialog>
+
+  <div class="mensagem" id="mensagem" role="status"></div>
+  <canvas id="confete" aria-hidden="true"></canvas>
+
+  <script src="app.js"></script>
+</body>
+</html>
