@@ -28,7 +28,8 @@ const AREAS_PADRAO = [
   { id: "lazer",           nome: "Lazer",           emoji: "🎈", cor: "#d3b494" },
   { id: "crescimento",     nome: "Crescimento",     emoji: "📚", cor: "#a9cbe8" },
   { id: "espiritualidade", nome: "Espiritualidade", emoji: "🕊️", cor: "#a8dcd6" },
-  { id: "casa",            nome: "Casa",            emoji: "🏡", cor: "#c4a98f" }
+  { id: "casa",            nome: "Casa",            emoji: "🏡", cor: "#c4a98f" },
+  { id: "estudos",         nome: "Estudos",         emoji: "🎓", cor: "#9fc9c0" }
 ];
 
 const HUMORES = [
@@ -54,14 +55,20 @@ const TELAS = [
 /* ============ 2. SALVAMENTO (localStorage) ============ */
 
 function dadosVazios() {
-  return { dias: {}, metas: [], avaliacoes: [], revisoes: [], frases: [], metasAnteriores: [], areas: AREAS_PADRAO.map(area => ({ ...area })) };
+  return { dias: {}, metas: [], avaliacoes: [], revisoes: [], frases: [], metasAnteriores: [], areas: AREAS_PADRAO.map(area => ({ ...area })), estudosIncluido: true };
 }
 
 function carregarDados() {
   const textoSalvo = localStorage.getItem(CHAVE_DADOS);
   if (!textoSalvo) return dadosVazios();
   try {
-    return { ...dadosVazios(), ...JSON.parse(textoSalvo) };
+    const salvos = JSON.parse(textoSalvo);
+    const completos = { ...dadosVazios(), ...salvos };
+    // Quem já usava o app ganha "Estudos" uma única vez (se excluir, não volta)
+    if (!salvos.estudosIncluido && !completos.areas.some(a => a.id === "estudos" || a.nome.toLowerCase() === "estudos")) {
+      completos.areas.push({ ...AREAS_PADRAO.find(a => a.id === "estudos") });
+    }
+    return completos;
   } catch (erro) {
     // Guarda uma cópia para não perder nada se o texto estiver estragado
     localStorage.setItem(CHAVE_DADOS + "_copia_com_erro", textoSalvo);
@@ -521,6 +528,7 @@ function telaMetas() {
     <div class="filtros">
       <button class="botao-suave ${filtroDeArea === "todas" ? "ativo" : ""}" data-acao="filtrar" data-area="todas">Todas</button>
       ${dados.areas.map(area => `<button class="botao-suave ${filtroDeArea === area.id ? "ativo" : ""}" data-acao="filtrar" data-area="${area.id}">${area.emoji} ${area.nome}</button>`).join("")}
+      <button class="botao-suave nova-categoria" data-acao="categorias">+ Nova categoria</button>
     </div>
     <div class="bento">
       <section class="cartao vidro col-12 resumo" id="resumoDasMetas">${resumoDasMetas()}</section>
@@ -673,6 +681,12 @@ function atualizarCategorias() {
   if (filtroDeArea !== "todas" && !dados.areas.some(a => a.id === filtroDeArea)) filtroDeArea = "todas";
   desenharListaDeCategorias();
   renderizar();
+  if (elemento("#janelaMeta").open) {
+    const campo = elemento("#campoArea");
+    const escolhida = campo.value;
+    campo.innerHTML = dados.areas.map(area => `<option value="${area.id}">${area.emoji} ${area.nome}</option>`).join("");
+    if (dados.areas.some(a => a.id === escolhida)) campo.value = escolhida;
+  }
 }
 
 function salvarCategoria(evento) {
@@ -1253,7 +1267,7 @@ async function carregarExemplo() {
     meta("Deixar o quarto aconchegante", "casa", 3, "Descansar melhor.", { marcos: marcos(["Doar o que não uso", "Pintar a parede", "Trocar a iluminação"], 1) })
   ];
 
-  const notas = valores => Object.fromEntries(dados.areas.map((area, i) => [area.id, valores[i]]));
+  const notas = valores => Object.fromEntries(dados.areas.map((area, i) => [area.id, valores[i] ?? 6]));
   dados.avaliacoes = [
     { id: novoId(), data: diasAtras(40), notas: notas([5, 4, 5, 7, 4, 6, 3, 5]) },
     { id: novoId(), data: diasAtras(9), notas: notas([7, 6, 6, 8, 4, 8, 5, 5]) }

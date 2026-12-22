@@ -369,3 +369,4 @@ dialog::backdrop { background: rgba(4, 4, 10, 0.7); -webkit-backdrop-filter: blu
 
 input[type="color"] { height: 42px; padding: 4px !important; cursor: pointer; }
 #listaDeCategorias { margin: 8px 0 16px; }
+.nova-categoria { border-style: dashed; border-color: var(--verde); color: var(--verde); }
