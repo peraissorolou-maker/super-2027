@@ -40,6 +40,22 @@ const HUMORES = [
   { emoji: "🤩", nome: "Incrível" }
 ];
 
+const TEMPOS = [
+  { id: "sol",     nome: "Sol",     emoji: "☀️", cor: "#e8d9a0" },
+  { id: "nublado", nome: "Nublado", emoji: "☁️", cor: "#b8c0bc" },
+  { id: "chuva",   nome: "Chuva",   emoji: "🌧️", cor: "#a9cbe8" },
+  { id: "calor",   nome: "Calor",   emoji: "🥵", cor: "#d9a58a" },
+  { id: "frio",    nome: "Frio",    emoji: "🥶", cor: "#d5ebf5" }
+];
+
+// Lista inicial de "quem eu vi". Dá para adicionar e remover pelo app.
+const PESSOAS_PADRAO = [
+  { id: "amigos",    nome: "Amigos",              emoji: "🧑‍🤝‍🧑" },
+  { id: "familia",   nome: "Família",             emoji: "🏠" },
+  { id: "colegas",   nome: "Colegas de trabalho", emoji: "💼" },
+  { id: "professor", nome: "Professor",           emoji: "🍎" }
+];
+
 const TIPOS_DE_REVISAO = { semanal: "Semanal", mensal: "Mensal", trimestral: "Trimestral" };
 
 const TELAS = [
@@ -55,7 +71,7 @@ const TELAS = [
 /* ============ 2. SALVAMENTO (localStorage) ============ */
 
 function dadosVazios() {
-  return { dias: {}, metas: [], avaliacoes: [], revisoes: [], frases: [], metasAnteriores: [], areas: AREAS_PADRAO.map(area => ({ ...area })), estudosIncluido: true };
+  return { dias: {}, metas: [], avaliacoes: [], revisoes: [], frases: [], metasAnteriores: [], areas: AREAS_PADRAO.map(area => ({ ...area })), estudosIncluido: true, pessoas: PESSOAS_PADRAO.map(p => ({ ...p })) };
 }
 
 function carregarDados() {
@@ -823,6 +839,7 @@ function telaMapa() {
   return `
     <header class="cabecalho"><h1>Mapa do ano</h1></header>
     <div class="bento">
+      ${cartaoDeRegistro()}
       <section class="cartao vidro col-4">
         <h2>Dias de check-in</h2>
         <p class="numero-grande">${checkins.length}</p>
@@ -843,17 +860,22 @@ function telaMapa() {
       <section class="cartao vidro col-12">
         <h2>Constância nas últimas 53 semanas</h2>
         ${checkins.length ? "" : `<p class="suave" style="margin-bottom:12px">Faça seu primeiro check-in na tela Hoje para pintar o primeiro quadrado 🎨</p>`}
-        <div class="rolagem" id="rolagemDoMapa">${mapaDeConstancia()}</div>
+        <div class="rolagem">${mapaDeConstancia()}</div>
         <div class="legenda-mapa">Menos
           <span class="quadrado"></span><span class="quadrado nivel-1"></span><span class="quadrado nivel-2"></span><span class="quadrado nivel-3"></span><span class="quadrado nivel-4"></span>
         Mais</div>
       </section>
 
+      ${mapaDoTempo()}
+      ${mapaDoChoro()}
+      ${mapaDasPessoas()}
+
       ${[1, 2, 3, 4].map(cartaoDeTrimestre).join("")}
     </div>`;
 }
 
-function mapaDeConstancia() {
+// Desenha 53 semanas. "pintar" recebe a data e diz a classe, a cor e o texto de cada quadrado
+function desenharMapa(pintar) {
   const hoje = dataDoTexto(hojeTexto());
   // Começa no domingo de 52 semanas atrás
   const inicio = somarDias(hoje, -hoje.getDay() - 52 * 7);
@@ -867,13 +889,133 @@ function mapaDeConstancia() {
     for (let diaDaSemana = 0; diaDaSemana < 7; diaDaSemana++) {
       const data = somarDias(domingo, diaDaSemana);
       const texto = textoDaData(data);
-      const pontos = pontosDoDia(texto);
-      const nivel = Math.min(pontos, 4); // 4 ou 5 partes = cor máxima
+      const { classe = "", cor = "", titulo } = pintar(texto);
       const futuro = data > hoje ? "futuro" : "";
-      celulas += `<span class="quadrado nivel-${nivel} ${futuro}" title="${dataCurta(texto)}: ${pontos} de 5"></span>`;
+      celulas += `<span class="quadrado ${classe} ${futuro}" ${cor ? `style="background:${cor}"` : ""} title="${dataCurta(texto)}: ${titulo}"></span>`;
     }
   }
   return `<div class="mapa">${celulas}</div>`;
+}
+
+const mapaDeConstancia = () => desenharMapa(data => {
+  const pontos = pontosDoDia(data);
+  return { classe: "nivel-" + Math.min(pontos, 4), titulo: `${pontos} de 5` }; // 4 ou 5 = cor máxima
+});
+
+/* ---------- Registro do dia: tempo, choro e pessoas ---------- */
+
+let dataDoRegistro = hojeTexto();
+let filtroDePessoa = "todas";
+let editandoPessoas = false;
+
+const botaoDeEscolha = (acao, valor, texto, ligado) =>
+  `<button class="botao-suave ${ligado ? "ativo escolhido" : ""}" data-acao="${acao}" data-valor="${valor}" aria-pressed="${ligado}">${texto}</button>`;
+
+function cartaoDeRegistro() {
+  const dia = lerDia(dataDoRegistro);
+  const vistos = dia.pessoas || [];
+  return `
+    <section class="cartao vidro col-12 registro">
+      <div class="registro-topo">
+        <h2>Registro do dia</h2>
+        <input type="date" id="dataDoRegistro" value="${dataDoRegistro}" max="${hojeTexto()}" aria-label="Dia do registro">
+      </div>
+
+      <h3>Como estava o tempo?</h3>
+      <div class="filtros">${TEMPOS.map(t => botaoDeEscolha("tempo", t.id, `${t.emoji} ${t.nome}`, dia.tempo === t.id)).join("")}</div>
+
+      <h3>Chorei?</h3>
+      <div class="filtros">
+        ${botaoDeEscolha("chorei", "sim", "😢 Sim", dia.chorou === true)}
+        ${botaoDeEscolha("chorei", "nao", "😌 Não", dia.chorou === false)}
+      </div>
+
+      <h3>Quem eu vi?</h3>
+      <div class="filtros">
+        ${dados.pessoas.map(p => editandoPessoas
+          ? `<button class="botao-suave" data-acao="excluir-pessoa" data-valor="${p.id}">✕ ${p.emoji} ${p.nome}</button>`
+          : botaoDeEscolha("pessoa", p.id, `${p.emoji} ${p.nome}`, vistos.includes(p.id))).join("")}
+        <button class="botao-texto" data-acao="editar-pessoas">${editandoPessoas ? "Concluir" : "Remover da lista"}</button>
+      </div>
+      <form class="nova-pessoa" id="formularioPessoa">
+        <input name="nome" maxlength="25" required placeholder="Adicionar (ex.: Vizinhos)" aria-label="Nome">
+        <button type="submit" class="botao-suave">+ Adicionar</button>
+      </form>
+    </section>`;
+}
+
+// Quantos dias, nas últimas 53 semanas, atendem à condição
+function contarDias(condicao) {
+  const limite = textoDaData(somarDias(new Date(), -(new Date().getDay() + 52 * 7)));
+  return Object.entries(dados.dias).filter(([data, dia]) => data >= limite && condicao(dia)).length;
+}
+
+function cartaoDeMapa(titulo, mapa, legenda, extra = "") {
+  return `
+    <section class="cartao vidro col-12">
+      <h2>${titulo}</h2>
+      ${extra}
+      <div class="rolagem">${mapa}</div>
+      <div class="legenda-mapa">${legenda}</div>
+    </section>`;
+}
+
+const itemDeLegenda = (cor, texto) => `<span class="quadrado" style="background:${cor}"></span><span>${texto}</span>`;
+
+function mapaDoTempo() {
+  const mapa = desenharMapa(data => {
+    const tempo = TEMPOS.find(t => t.id === lerDia(data).tempo);
+    return tempo ? { cor: tempo.cor, titulo: tempo.nome } : { titulo: "sem registro" };
+  });
+  return cartaoDeMapa("Mapa do tempo", mapa,
+    TEMPOS.map(t => itemDeLegenda(t.cor, `${t.nome} (${contarDias(d => d.tempo === t.id)})`)).join(""));
+}
+
+function mapaDoChoro() {
+  const mapa = desenharMapa(data => {
+    const chorou = lerDia(data).chorou;
+    if (chorou === true) return { cor: "#a9cbe8", titulo: "chorei" };
+    if (chorou === false) return { cor: "#b7dcb5", titulo: "não chorei" };
+    return { titulo: "sem registro" };
+  });
+  return cartaoDeMapa("Mapa do choro", mapa,
+    itemDeLegenda("#a9cbe8", `Chorei (${contarDias(d => d.chorou === true)})`) +
+    itemDeLegenda("#b7dcb5", `Não chorei (${contarDias(d => d.chorou === false)})`));
+}
+
+function mapaDasPessoas() {
+  const mapa = desenharMapa(data => {
+    const vistos = dados.pessoas.filter(p => (lerDia(data).pessoas || []).includes(p.id));
+    const titulo = vistos.map(p => p.nome).join(", ") || "sem registro";
+    if (filtroDePessoa !== "todas") {
+      return { cor: vistos.some(p => p.id === filtroDePessoa) ? "#d3b494" : "", titulo };
+    }
+    return { classe: "nivel-" + Math.min(vistos.length, 4), titulo };
+  });
+  const filtros = `<div class="filtros">
+    ${botaoDeEscolha("filtrar-pessoa", "todas", "Todos", filtroDePessoa === "todas")}
+    ${dados.pessoas.map(p => botaoDeEscolha("filtrar-pessoa", p.id,
+      `${p.emoji} ${p.nome} (${contarDias(d => (d.pessoas || []).includes(p.id))})`, filtroDePessoa === p.id)).join("")}
+  </div>`;
+  const legenda = filtroDePessoa === "todas" ? "Quanto mais cor, mais grupos de pessoas no dia" : itemDeLegenda("#d3b494", "Dia em que vi");
+  return cartaoDeMapa("Mapa de quem eu vi", mapa, legenda, filtros);
+}
+
+// Muda algo no dia escolhido e redesenha
+function registrar(mudanca) {
+  mudanca(editarDia(dataDoRegistro));
+  salvar();
+  renderizar();
+}
+
+function salvarPessoa(evento) {
+  evento.preventDefault();
+  const nome = semSimbolos(evento.target.elements.nome.value);
+  if (!nome) return mostrarMensagem("Escreva um nome.");
+  if (dados.pessoas.some(p => p.nome.toLowerCase() === nome.toLowerCase())) return mostrarMensagem("Já está na lista.");
+  dados.pessoas.push({ id: novoId(), nome, emoji: "👤" });
+  salvar();
+  renderizar();
 }
 
 function cartaoDeTrimestre(numero) {
@@ -1171,6 +1313,9 @@ function conferirBackup(backup) {
   if (novos.areas && !(novos.areas.length >= MINIMO_DE_CATEGORIAS && novos.areas.every(categoriaValida))) throw new Error("categoria inválida");
   if (!novos.avaliacoes.every(a => Object.values(a.notas).every(n => typeof n === "number"))) throw new Error("nota inválida");
 
+  const pessoaValida = p => textoSeguro(p.nome) && textoSeguro(p.emoji) && /^[\w-]+$/.test(p.id);
+  if (novos.pessoas && !(Array.isArray(novos.pessoas) && novos.pessoas.every(pessoaValida))) throw new Error("lista de pessoas inválida");
+
   // Números e códigos vão direto para a tela, então precisam ser mesmo números e códigos
   JSON.stringify(backup, (chave, valor) => {
     const numero = ["atual", "alvo", "trimestre", "nota", "humor", "criadaEm", "ano"].includes(chave);
@@ -1252,6 +1397,9 @@ async function carregarExemplo() {
     if (n % 3 !== 0) dia.prioridades = [0, 1, 2].map(i => ({ texto: tarefas[(n + i) % tarefas.length], feito: (n + i) % 4 !== 0 }));
     if (n % 2 === 0 || n < 8) dia.gratidao = "Um café gostoso e uma boa conversa";
     if (n % 5 !== 0) dia.vitoria = "Fiz o que tinha planejado";
+    dia.tempo = TEMPOS[(n * 3) % TEMPOS.length].id;
+    dia.chorou = n % 11 === 0;
+    dia.pessoas = PESSOAS_PADRAO.filter((p, i) => (n + i * 2) % (i + 2) === 0).map(p => p.id);
   }
 
   const marcos = (textos, feitos) => textos.map((texto, i) => ({ id: novoId(), texto, feito: i < feitos }));
@@ -1344,7 +1492,8 @@ function renderizar(comAnimacao = false) {
 
   animarPreenchimentos();
   if (nome === "mural") preencherMural();
-  if (nome === "mapa") elemento("#rolagemDoMapa").scrollLeft = 9999; // mostra as semanas mais recentes
+  // nos mapas, mostra as semanas mais recentes
+  document.querySelectorAll(".rolagem").forEach(caixa => caixa.scrollLeft = 9999);
 }
 
 const buscarMeta = id => dados.metas.find(meta => meta.id === id);
@@ -1414,6 +1563,25 @@ const ACOES = {
     salvar();
     renderizar();
   },
+  "tempo": botao => registrar(dia => dia.tempo = dia.tempo === botao.dataset.valor ? null : botao.dataset.valor),
+  "chorei": botao => registrar(dia => {
+    const resposta = botao.dataset.valor === "sim";
+    dia.chorou = dia.chorou === resposta ? null : resposta; // clicar de novo desmarca
+  }),
+  "pessoa": botao => registrar(dia => {
+    const id = botao.dataset.valor;
+    const vistos = dia.pessoas || [];
+    dia.pessoas = vistos.includes(id) ? vistos.filter(p => p !== id) : [...vistos, id];
+  }),
+  "editar-pessoas": () => { editandoPessoas = !editandoPessoas; renderizar(); },
+  "excluir-pessoa": botao => {
+    if (!confirm("Remover da lista? Os registros dela deixam de aparecer no mapa.")) return;
+    dados.pessoas = dados.pessoas.filter(p => p.id !== botao.dataset.valor);
+    filtroDePessoa = "todas";
+    salvar();
+    renderizar();
+  },
+  "filtrar-pessoa": botao => { filtroDePessoa = botao.dataset.valor; renderizar(); },
   "categorias": () => {
     desenharListaDeCategorias();
     elemento("#janelaCategorias").showModal();
@@ -1497,6 +1665,10 @@ document.addEventListener("change", evento => {
     atualizarCartaoDeMeta(meta);
   }
   if (campo.id === "campoTipo") mostrarCamposDoTipo();
+  if (campo.id === "dataDoRegistro" && campo.value) {
+    dataDoRegistro = campo.value > hojeTexto() ? hojeTexto() : campo.value;
+    renderizar();
+  }
   if (campo.dataset.resultado) {
     dados.metasAnteriores.find(meta => meta.id === campo.dataset.resultado).resultado = campo.value;
     salvar();
@@ -1515,6 +1687,7 @@ document.addEventListener("submit", evento => {
   if (id === "formularioRevisao") salvarRevisao(evento);
   if (id === "formularioImagem") salvarImagem(evento);
   if (id === "formularioFrase") salvarFrase(evento);
+  if (id === "formularioPessoa") salvarPessoa(evento);
   if (id === "formularioCategoria") salvarCategoria(evento);
   if (id === "formularioAnterior") salvarMetaAnterior(evento);
 });
@@ -1529,6 +1702,8 @@ document.addEventListener("pointermove", evento => {
 });
 
 window.addEventListener("hashchange", () => {
+  dataDoRegistro = hojeTexto(); // ao voltar ao mapa, começa em hoje
+  editandoPessoas = false;
   notasEmEdicao = null;
   renderizar(true);
   window.scrollTo(0, 0);
