@@ -56,6 +56,20 @@ const PESSOAS_PADRAO = [
   { id: "professor", nome: "Professor",           emoji: "🍎" }
 ];
 
+const LEITURAS = [
+  { id: "livro",   nome: "Livro",   emoji: "📖" },
+  { id: "artigo",  nome: "Artigo",  emoji: "📰" },
+  { id: "escrita", nome: "Escrita", emoji: "✍️" }
+];
+
+// Cores do mapa: ler e escrever no mesmo dia tem uma cor própria
+const CORES_DE_LEITURA = [
+  { id: "livro",   nome: "Livro",             cor: "#a9cbe8" },
+  { id: "artigo",  nome: "Artigo",            cor: "#b7dcb5" },
+  { id: "escrita", nome: "Escrita",           cor: "#e8d9a0" },
+  { id: "ambos",   nome: "Leitura + escrita", cor: "#d3a184" }
+];
+
 const TIPOS_DE_REVISAO = { semanal: "Semanal", mensal: "Mensal", trimestral: "Trimestral" };
 
 const TELAS = [
@@ -868,6 +882,7 @@ function telaMapa() {
 
       ${mapaDoTempo()}
       ${mapaDoChoro()}
+      ${mapaDeLeitura()}
       ${mapaDasPessoas()}
 
       ${[1, 2, 3, 4].map(cartaoDeTrimestre).join("")}
@@ -930,6 +945,9 @@ function cartaoDeRegistro() {
         ${botaoDeEscolha("chorei", "nao", "😌 Não", dia.chorou === false)}
       </div>
 
+      <h3>Leitura e escrita</h3>
+      <div class="filtros">${LEITURAS.map(l => botaoDeEscolha("leitura", l.id, `${l.emoji} ${l.nome}`, (dia.leitura || []).includes(l.id))).join("")}</div>
+
       <h3>Quem eu vi?</h3>
       <div class="filtros">
         ${dados.pessoas.map(p => editandoPessoas
@@ -981,6 +999,24 @@ function mapaDoChoro() {
   return cartaoDeMapa("Mapa do choro", mapa,
     itemDeLegenda("#a9cbe8", `Chorei (${contarDias(d => d.chorou === true)})`) +
     itemDeLegenda("#b7dcb5", `Não chorei (${contarDias(d => d.chorou === false)})`));
+}
+
+// Em qual grupo de cor o dia entra
+function tipoDeLeitura(dia) {
+  const feitos = dia.leitura || [];
+  if (feitos.includes("escrita") && feitos.length > 1) return "ambos";
+  return LEITURAS.find(l => feitos.includes(l.id))?.id;
+}
+
+function mapaDeLeitura() {
+  const mapa = desenharMapa(data => {
+    const dia = lerDia(data);
+    const grupo = CORES_DE_LEITURA.find(c => c.id === tipoDeLeitura(dia));
+    const titulo = LEITURAS.filter(l => (dia.leitura || []).includes(l.id)).map(l => l.nome).join(" + ");
+    return grupo ? { cor: grupo.cor, titulo } : { titulo: "sem registro" };
+  });
+  return cartaoDeMapa("Mapa de leitura e escrita", mapa,
+    CORES_DE_LEITURA.map(c => itemDeLegenda(c.cor, `${c.nome} (${contarDias(d => tipoDeLeitura(d) === c.id)})`)).join(""));
 }
 
 function mapaDasPessoas() {
@@ -1399,6 +1435,7 @@ async function carregarExemplo() {
     if (n % 5 !== 0) dia.vitoria = "Fiz o que tinha planejado";
     dia.tempo = TEMPOS[(n * 3) % TEMPOS.length].id;
     dia.chorou = n % 11 === 0;
+    dia.leitura = [["livro"], ["artigo"], ["livro", "escrita"], [], ["escrita"]][n % 5];
     dia.pessoas = PESSOAS_PADRAO.filter((p, i) => (n + i * 2) % (i + 2) === 0).map(p => p.id);
   }
 
@@ -1572,6 +1609,11 @@ const ACOES = {
     const id = botao.dataset.valor;
     const vistos = dia.pessoas || [];
     dia.pessoas = vistos.includes(id) ? vistos.filter(p => p !== id) : [...vistos, id];
+  }),
+  "leitura": botao => registrar(dia => {
+    const id = botao.dataset.valor;
+    const feitos = dia.leitura || [];
+    dia.leitura = feitos.includes(id) ? feitos.filter(l => l !== id) : [...feitos, id];
   }),
   "editar-pessoas": () => { editandoPessoas = !editandoPessoas; renderizar(); },
   "excluir-pessoa": botao => {
