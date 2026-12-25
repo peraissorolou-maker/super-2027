@@ -1134,6 +1134,98 @@ function salvarRevisao(evento) {
 const RESULTADOS = { concluida: "✅ Concluída", parcial: "🌓 Em parte", nao: "⏳ Não concluída" };
 let anoSugerido = ANO - 1; // lembra o último ano digitado
 
+// Cores dos gráficos: conferidas para quem tem daltonismo (sempre acompanham um texto)
+const CORES_DE_RESULTADO = { concluida: "#52ad80", parcial: "#a8642f", nao: "#6f8fdc" };
+
+const contarResultado = (metas, resultado) => metas.filter(meta => meta.resultado === resultado).length;
+const taxaDeConclusao = metas => metas.length ? Math.round(contarResultado(metas, "concluida") / metas.length * 100) : 0;
+
+const legendaDeResultados = () => `<div class="legenda-grafico">${Object.entries(RESULTADOS).map(([id, nome]) =>
+  `<span><i style="background:${CORES_DE_RESULTADO[id]}"></i>${nome}</span>`).join("")}</div>`;
+
+// Rosca: a proporção de cada resultado em todos os anos juntos
+function graficoDeRosca(metas) {
+  const partes = Object.keys(RESULTADOS).map(id => ({ id, total: contarResultado(metas, id) })).filter(p => p.total);
+  let inicio = 0;
+  const fatias = partes.map(parte => {
+    const tamanho = parte.total / metas.length * 100;
+    const folga = partes.length > 1 ? 0.8 : 0; // espaço entre as fatias
+    const fatia = `<circle cx="21" cy="21" r="15.915" fill="none" stroke="${CORES_DE_RESULTADO[parte.id]}" stroke-width="6"
+      stroke-dasharray="${Math.max(tamanho - folga, 0.5)} ${100 - Math.max(tamanho - folga, 0.5)}" stroke-dashoffset="${25 - inicio}">
+      <title>${RESULTADOS[parte.id]}: ${parte.total} (${Math.round(tamanho)}%)</title></circle>`;
+    inicio += tamanho;
+    return fatia;
+  }).join("");
+  return `
+    <div class="rosca">
+      <svg viewBox="0 0 42 42" role="img" aria-label="${taxaDeConclusao(metas)}% das metas concluídas">${fatias}
+        <text x="21" y="22.5" text-anchor="middle">${taxaDeConclusao(metas)}%</text></svg>
+      <ul>${Object.entries(RESULTADOS).map(([id, nome]) =>
+        `<li><i style="background:${CORES_DE_RESULTADO[id]}"></i>${nome}<strong>${contarResultado(metas, id)}</strong></li>`).join("")}</ul>
+    </div>`;
+}
+
+// Uma barra por linha, dividida por resultado. O comprimento mostra a quantidade de metas
+function barrasPorResultado(grupos) {
+  const maior = Math.max(...grupos.map(g => g.metas.length));
+  return grupos.map(grupo => `
+    <div class="barra-grafico">
+      <span class="rotulo">${grupo.rotulo}</span>
+      <div class="trilho"><div class="pilha" style="width:${grupo.metas.length / maior * 100}%">
+        ${Object.entries(RESULTADOS).map(([id, nome]) => {
+          const total = contarResultado(grupo.metas, id);
+          return total ? `<span style="flex:${total};background:${CORES_DE_RESULTADO[id]}" title="${nome}: ${total}"></span>` : "";
+        }).join("")}
+      </div></div>
+      <span class="valor">${contarResultado(grupo.metas, "concluida")}/${grupo.metas.length}</span>
+    </div>`).join("");
+}
+
+function graficoDeTaxa(anos) {
+  return `<div class="colunas-grafico">${anos.map(ano => {
+    const metas = dados.metasAnteriores.filter(meta => meta.ano === ano);
+    const taxa = taxaDeConclusao(metas);
+    return `
+      <div class="coluna-grafico" title="${ano}: ${contarResultado(metas, "concluida")} de ${metas.length} concluídas">
+        <span class="valor">${taxa}%</span>
+        <div class="area-coluna"><span style="height:${taxa}%"></span></div>
+        <span class="rotulo">${ano}</span>
+      </div>`;
+  }).join("")}</div>`;
+}
+
+function painelDosAnos() {
+  const metas = dados.metasAnteriores;
+  if (!metas.length) return "";
+  const anos = [...new Set(metas.map(meta => meta.ano))].sort((a, b) => a - b);
+  const porAno = anos.map(ano => ({ rotulo: ano, metas: metas.filter(meta => meta.ano === ano) }));
+  // agrupa pelo nome, para categorias excluídas ficarem juntas em "Sem categoria"
+  const categorias = {};
+  metas.forEach(meta => {
+    const area = buscarArea(meta.area);
+    const rotulo = `${area.emoji} ${area.nome}`;
+    (categorias[rotulo] ||= []).push(meta);
+  });
+  const porCategoria = Object.entries(categorias).map(([rotulo, lista]) => ({ rotulo, metas: lista }))
+    .sort((a, b) => b.metas.length - a.metas.length);
+
+  const numero = (titulo, valor, detalhe) => `
+    <section class="cartao vidro col-3"><h2>${titulo}</h2><div class="numero-grande">${valor}</div><p class="suave pequeno">${detalhe}</p></section>`;
+
+  return `
+    <div class="bento painel-anos">
+      ${numero("Metas registradas", metas.length, `em ${anos.length} ${anos.length === 1 ? "ano" : "anos"}`)}
+      ${numero("Concluídas", contarResultado(metas, "concluida"), "do começo ao fim")}
+      ${numero("Em parte", contarResultado(metas, "parcial"), "você avançou nelas")}
+      ${numero("Taxa de conclusão", taxaDeConclusao(metas) + "%", "de todas as metas")}
+
+      <section class="cartao vidro col-5"><h2>Resultado geral</h2>${graficoDeRosca(metas)}</section>
+      <section class="cartao vidro col-7"><h2>Taxa de conclusão por ano</h2>${graficoDeTaxa(anos)}</section>
+      <section class="cartao vidro col-6"><h2>Metas por ano</h2>${legendaDeResultados()}${barrasPorResultado(porAno)}</section>
+      <section class="cartao vidro col-6"><h2>Metas por categoria</h2>${legendaDeResultados()}${barrasPorResultado(porCategoria)}</section>
+    </div>`;
+}
+
 function telaAnos() {
   const anos = [...new Set(dados.metasAnteriores.map(meta => meta.ano))].sort((a, b) => b - a);
 
@@ -1144,6 +1236,7 @@ function telaAnos() {
         <p class="suave">Registre o que você já quis e já conquistou. Ajuda a planejar ${ANO}.</p>
       </div>
     </header>
+    ${painelDosAnos()}
     <div class="bento">
       <section class="cartao vidro col-5">
         <h2>Adicionar meta antiga</h2>
